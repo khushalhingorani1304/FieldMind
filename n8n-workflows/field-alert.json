@@ -1,0 +1,266 @@
+{
+  "name": "FieldMind Alert Dispatcher",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fieldmind-alert",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "fieldmind-alert"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false
+          },
+          "conditions": [
+            {
+              "id": "channel-check",
+              "leftValue": "={{ $json.channel }}",
+              "rightValue": "whatsapp",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-channel",
+      "name": "IF Channel",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "from": "={{ $env.TWILIO_WHATSAPP_FROM || 'whatsapp:+14155238886' }}",
+        "to": "=whatsapp:{{ $json.phone }}",
+        "body": "=*{{ $json.title }}*\n\n{{ $json.message_en }}\n\n---\n{{ $json.message_hi }}\n\n_{{ $json.action_summary }}_",
+        "options": {
+          "mediaUrl": "={{ $json.image_path }}"
+        }
+      },
+      "id": "twilio-whatsapp",
+      "name": "Twilio WhatsApp",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [720, 180],
+      "credentials": {
+        "twilioApi": {
+          "id": "TWILIO_CREDENTIAL_ID",
+          "name": "Twilio Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "chatId": "={{ $json.phone }}",
+        "text": "=<b>{{ $json.title }}</b>\n\n{{ $json.message_en }}\n\n---\n{{ $json.message_hi }}\n\n<i>{{ $json.action_summary }}</i>",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "telegram-send",
+      "name": "Telegram Send",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [720, 420],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "chatId": "={{ $json.phone }}",
+        "operation": "sendPhoto",
+        "file": "={{ $json.image_path }}",
+        "additionalFields": {
+          "caption": "={{ $json.title }}"
+        }
+      },
+      "id": "telegram-photo",
+      "name": "Telegram Photo",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [960, 420],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL || 'http://localhost:8000' }}/api/alerts/log",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "analysis_id",
+              "value": "={{ $('Webhook Trigger').item.json.analysis_id }}"
+            },
+            {
+              "name": "channel",
+              "value": "={{ $('Webhook Trigger').item.json.channel }}"
+            },
+            {
+              "name": "status",
+              "value": "sent"
+            },
+            {
+              "name": "severity",
+              "value": "={{ $('Webhook Trigger').item.json.severity }}"
+            },
+            {
+              "name": "field_name",
+              "value": "={{ $('Webhook Trigger').item.json.field_name }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "log-callback-wa",
+      "name": "Log Callback (WA)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 180],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL || 'http://localhost:8000' }}/api/alerts/log",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "analysis_id",
+              "value": "={{ $('Webhook Trigger').item.json.analysis_id }}"
+            },
+            {
+              "name": "channel",
+              "value": "={{ $('Webhook Trigger').item.json.channel }}"
+            },
+            {
+              "name": "status",
+              "value": "sent"
+            },
+            {
+              "name": "severity",
+              "value": "={{ $('Webhook Trigger').item.json.severity }}"
+            },
+            {
+              "name": "field_name",
+              "value": "={{ $('Webhook Trigger').item.json.field_name }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "log-callback-tg",
+      "name": "Log Callback (TG)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1200, 420],
+      "continueOnFail": true
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "IF Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Channel": {
+      "main": [
+        [
+          {
+            "node": "Twilio WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twilio WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Log Callback (WA)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Send": {
+      "main": [
+        [
+          {
+            "node": "Telegram Photo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Photo": {
+      "main": [
+        [
+          {
+            "node": "Log Callback (TG)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "FieldMind",
+      "id": "fieldmind"
+    }
+  ],
+  "pinData": {}
+}
